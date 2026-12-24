@@ -215,7 +215,7 @@ class SurveyRepository(private val database: AppDatabase) {
      */
     suspend fun getSubmissions(): Result<List<SubmissionRecordItem>> = withContext(Dispatchers.IO) {
         try {
-            val response = api.getSubmissions(surveyId = 1L)
+            val response = api.getSubmissions(surveyId = null)
             if (response.isSuccessful && response.body()?.data != null) {
                 val list = response.body()!!.data!!
                 try {
@@ -262,6 +262,38 @@ class SurveyRepository(private val database: AppDatabase) {
             Result.success(localList)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Approves an examinee's submission and issues a certificate on the backend.
+     */
+    suspend fun approveSubmission(submissionId: Long, approvedBy: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = api.approveSubmission(submissionId, mapOf("approved_by" to approvedBy))
+            if (response.isSuccessful) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception(extractErrorMessage(response, "Approval failed")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "Network error approving submission"))
+        }
+    }
+
+    /**
+     * Rejects an examinee's submission on the backend.
+     */
+    suspend fun rejectSubmission(submissionId: Long, rejectedBy: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = api.rejectSubmission(submissionId, mapOf("rejected_by" to rejectedBy))
+            if (response.isSuccessful) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception(extractErrorMessage(response, "Rejection failed")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "Network error rejecting submission"))
         }
     }
 

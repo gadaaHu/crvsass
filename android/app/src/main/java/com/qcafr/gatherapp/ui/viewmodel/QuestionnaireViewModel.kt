@@ -309,6 +309,32 @@ class QuestionnaireViewModel(private val repository: SurveyRepository) : ViewMod
         )
     }
 
+    fun approveSubmission(submissionId: Long, approvedBy: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.approveSubmission(submissionId, approvedBy)
+            result.onSuccess {
+                loadSubmissions()
+                loadAnalytics()
+                onResult(true, null)
+            }.onFailure { err ->
+                onResult(false, err.message ?: "Failed to approve submission")
+            }
+        }
+    }
+
+    fun rejectSubmission(submissionId: Long, rejectedBy: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.rejectSubmission(submissionId, rejectedBy)
+            result.onSuccess {
+                loadSubmissions()
+                loadAnalytics()
+                onResult(true, null)
+            }.onFailure { err ->
+                onResult(false, err.message ?: "Failed to reject submission")
+            }
+        }
+    }
+
     fun deleteSubmission(submissionId: Long, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             val result = repository.deleteSubmission(submissionId)
