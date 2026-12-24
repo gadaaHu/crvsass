@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { SettingsService } from '../services/settingsService.js';
 import { AiKnowledgeService } from '../services/aiKnowledgeService.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 
 export class AiController {
   /**
@@ -16,9 +17,11 @@ export class AiController {
         return;
       }
 
-      // Check admin authorization setting
+      // Check admin authorization setting (ADMIN and USER_MANAGER can always test/use AI Tutor)
+      const authReq = req as AuthenticatedRequest;
+      const isPrivileged = authReq.user?.role === 'ADMIN' || authReq.user?.role === 'USER_MANAGER';
       const isAiAllowed = SettingsService.getSetting('allow_post_test_ai_tutor', 'true');
-      if (isAiAllowed === 'false') {
+      if (!isPrivileged && isAiAllowed === 'false') {
         res.status(403).json({
           success: false,
           error: language === 'am' 
@@ -85,10 +88,12 @@ export class AiController {
       });
     } catch (err: any) {
       console.error('Document upload error:', err);
-      res.status(500).json({
+      const msg = err?.message || String(err);
+      const status = msg.startsWith('Unsupported file type:') ? 400 : 500;
+      res.status(status).json({
         success: false,
-        error: 'Failed to process and index document',
-        details: err?.message || String(err)
+        error: status === 400 ? msg : 'Failed to process and index document',
+        details: msg
       });
     }
   }

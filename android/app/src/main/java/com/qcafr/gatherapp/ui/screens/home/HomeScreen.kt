@@ -1314,7 +1314,86 @@ fun HomeScreen(
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Executive Gradient Card: Admin Portal, Question Bank & AI Document Training
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onNavigateToSettings() },
+                        shape = RoundedCornerShape(16.dp),
+                        shadowElevation = 3.dp
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color(0xFF4338CA),
+                                            Color(0xFF6366F1),
+                                            Color(0xFF7C3AED)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isAdminUser) Icons.Default.AdminPanelSettings else Icons.Default.Group,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isAdminUser) {
+                                            if (isAmharic) "የአስተዳዳሪ ማዕከል እና AI ስልጠና" else "Admin Portal & AI Training"
+                                        } else {
+                                            if (isAmharic) "የሥራ አስኪያጅ ማዕከል" else "Manager Portal & Review"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.5.sp,
+                                        color = Color.White
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (isAmharic) "ውጤቶች፣ ተጠቃሚዎች፣ ጥያቄዎች እና የ AI ሰነዶች" else "Results, Users, Questions & AI Docs",
+                                        fontSize = 11.5.sp,
+                                        color = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.15f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
             Surface(

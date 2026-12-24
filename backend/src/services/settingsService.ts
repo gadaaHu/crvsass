@@ -55,6 +55,12 @@ export const DEFAULT_SETTINGS: Array<SystemSetting> = [
     value: 'Dire Dawa CRVS Agency Director (የድሬዳዋ ወሳኝ ኩነቶች ኤጀንሲ ዳይሬክተር)',
     description: 'Official signatory title appearing on approved competency certificates',
     category: 'CERTIFICATE'
+  },
+  {
+    key: 'allow_post_test_ai_tutor',
+    value: 'true',
+    description: 'Authorize examinees to consult the AI Tutor after completing the Post-Test',
+    category: 'ASSESSMENT'
   }
 ];
 
@@ -107,7 +113,8 @@ export class SettingsService {
       allow_self_registration: map.allow_self_registration !== 'false',
       max_exam_duration_mins: Number(map.max_exam_duration_mins) || 60,
       certificate_signatory_name: map.certificate_signatory_name || 'Dire Dawa CRVS Agency Director',
-      certificate_signatory_title: map.certificate_signatory_title || 'Agency Director'
+      certificate_signatory_title: map.certificate_signatory_title || 'Agency Director',
+      allow_post_test_ai_tutor: map.allow_post_test_ai_tutor !== 'false'
     };
   }
 

@@ -76,6 +76,9 @@ class QuestionnaireViewModel(private val repository: SurveyRepository) : ViewMod
     private val _isLoadingAiKnowledge = MutableStateFlow(false)
     val isLoadingAiKnowledge: StateFlow<Boolean> = _isLoadingAiKnowledge.asStateFlow()
 
+    private val _isAiOnline = MutableStateFlow<Boolean?>(null)
+    val isAiOnline: StateFlow<Boolean?> = _isAiOnline.asStateFlow()
+
     val pendingCount: StateFlow<Int> = repository.pendingCountFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -89,9 +92,18 @@ class QuestionnaireViewModel(private val repository: SurveyRepository) : ViewMod
         loadSubmissions()
         loadUsers()
         loadAnalytics()
+        syncAiChatSetting()
         // Note: loadAiKnowledge() is intentionally omitted here.
         // AiChatScreen calls it via LaunchedEffect(Unit) on first composition,
         // avoiding a redundant double call on cold start.
+    }
+
+    fun syncAiChatSetting() {
+        viewModelScope.launch {
+            repository.getAiChatAllowedSetting().onSuccess { allowed ->
+                _uiState.value = _uiState.value.copy(isAiChatAllowed = allowed)
+            }
+        }
     }
 
     fun loadAiKnowledge() {
@@ -100,10 +112,16 @@ class QuestionnaireViewModel(private val repository: SurveyRepository) : ViewMod
             val statsRes = repository.getAiKnowledgeStats()
             statsRes.onSuccess { stats ->
                 _aiStats.value = stats
+                _isAiOnline.value = true
+            }.onFailure {
+                _isAiOnline.value = false
             }
             val docsRes = repository.getAiDocuments()
             docsRes.onSuccess { docs ->
                 _aiDocuments.value = docs
+            }
+            repository.getAiChatAllowedSetting().onSuccess { allowed ->
+                _uiState.value = _uiState.value.copy(isAiChatAllowed = allowed)
             }
             _isLoadingAiKnowledge.value = false
         }
@@ -662,12 +680,18 @@ class QuestionnaireViewModel(private val repository: SurveyRepository) : ViewMod
     fun setAiChatAllowed(regionManager: RegionPreferenceManager, allowed: Boolean) {
         viewModelScope.launch {
             regionManager.saveAiChatAllowed(allowed)
+            _uiState.value = _uiState.value.copy(isAiChatAllowed = allowed)
+            if (_currentUser.value?.role == "ADMIN") {
+                repository.updateAiChatAllowedSetting(allowed)
+            }
         }
     }
 
     suspend fun askAiTutor(question: String): String {
         val isAm = _uiState.value.isAmharic
-        val participantCode = _uiState.value.participant?.participantCode ?: ""
+        val participantCode = _uiState.value.participant?.participantCode
+            ?: _currentUser.value?.participantCode
+            ?: ""
         // 1. Try remote backend API
         val result = repository.askAiTutor(
             message = question,
@@ -676,6 +700,10 @@ class QuestionnaireViewModel(private val repository: SurveyRepository) : ViewMod
         )
         if (result.isSuccess && result.getOrNull()?.isNotBlank() == true) {
             return result.getOrNull()!!
+        }
+        val errMsg = result.exceptionOrNull()?.message.orEmpty()
+        if (errMsg.contains("disabled", ignoreCase = true) || errMsg.contains("አልተፈቀደም")) {
+            return "🔒 $errMsg"
         }
         // 2. Authoritative local offline fallback
         return getOfflineAiResponse(question, isAm)

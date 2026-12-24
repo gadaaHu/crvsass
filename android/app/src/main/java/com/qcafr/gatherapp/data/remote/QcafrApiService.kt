@@ -55,6 +55,14 @@ interface QcafrApiService {
         @Path("id") id: Long
     ): Response<Map<String, Any>>
 
+    @GET("settings")
+    suspend fun getSettings(): Response<Map<String, Any>>
+
+    @retrofit2.http.PUT("settings")
+    suspend fun updateSettings(
+        @Body settings: Map<String, String>
+    ): Response<Map<String, Any>>
+
     @GET("health")
     suspend fun getHealth(): Response<Map<String, Any>>
 

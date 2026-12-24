@@ -477,6 +477,25 @@ class SurveyRepository(private val database: AppDatabase) {
     }
 
     /**
+     * Extracts human-readable error message from a Retrofit error response body.
+     */
+    private fun extractErrorMessage(response: retrofit2.Response<*>, fallback: String): String {
+        val raw = try {
+            response.errorBody()?.string()
+        } catch (_: Exception) {
+            null
+        }
+        if (!raw.isNullOrBlank()) {
+            try {
+                val obj = org.json.JSONObject(raw)
+                val err = obj.optString("error").ifBlank { obj.optString("message") }
+                if (err.isNotBlank()) return err
+            } catch (_: Exception) {}
+        }
+        return "$fallback (${response.code()})"
+    }
+
+    /**
      * Consults the AI Tutor for post-test training questions.
      */
     suspend fun askAiTutor(message: String, language: String = "am", participantCode: String = ""): Result<String> = withContext(Dispatchers.IO) {
@@ -487,7 +506,7 @@ class SurveyRepository(private val database: AppDatabase) {
                 val answer = response.body()!!.data!!["answer"]?.toString() ?: ""
                 Result.success(answer)
             } else {
-                val errorMsg = response.body()?.error ?: "Server error (${response.code()})"
+                val errorMsg = response.body()?.error ?: extractErrorMessage(response, "Server error")
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
@@ -565,8 +584,7 @@ class SurveyRepository(private val database: AppDatabase) {
             if (response.isSuccessful) {
                 Result.success(true)
             } else {
-                val errorMsg = response.body()?.get("error")?.toString() ?: "Upload failed (${response.code()})"
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(extractErrorMessage(response, "Upload failed")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(e.message ?: "Network error uploading AI document"))
@@ -582,10 +600,50 @@ class SurveyRepository(private val database: AppDatabase) {
             if (response.isSuccessful) {
                 Result.success(true)
             } else {
-                Result.failure(Exception("Failed to delete document (${response.code()})"))
+                Result.failure(Exception(extractErrorMessage(response, "Failed to delete document")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(e.message ?: "Network error deleting AI document"))
+        }
+    }
+
+    /**
+     * Fetches whether Post-Test AI Tutor chat is enabled for examinees from backend settings.
+     */
+    suspend fun getAiChatAllowedSetting(): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = api.getSettings()
+            if (response.isSuccessful && response.body() != null) {
+                val data = response.body()!!["data"] as? Map<*, *>
+                val map = data?.get("map") as? Map<*, *>
+                val rawVal = map?.get("allow_post_test_ai_tutor") ?: data?.get("allow_post_test_ai_tutor")
+                val allowed = when (rawVal) {
+                    is Boolean -> rawVal
+                    is String -> !rawVal.equals("false", ignoreCase = true)
+                    else -> true
+                }
+                Result.success(allowed)
+            } else {
+                Result.failure(Exception(extractErrorMessage(response, "Failed to load settings")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "Network error loading settings"))
+        }
+    }
+
+    /**
+     * Persists Post-Test AI Tutor chat authorization in backend settings (Admin only).
+     */
+    suspend fun updateAiChatAllowedSetting(allowed: Boolean): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = api.updateSettings(mapOf("allow_post_test_ai_tutor" to allowed.toString()))
+            if (response.isSuccessful) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception(extractErrorMessage(response, "Failed to update setting")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "Network error updating setting"))
         }
     }
 }

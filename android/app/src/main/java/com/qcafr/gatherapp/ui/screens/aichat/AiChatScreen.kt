@@ -105,6 +105,8 @@ fun AiChatScreen(
     val isAmharic = uiState.isAmharic
     val currentUser by viewModel.currentUser.collectAsState()
     val aiStats by viewModel.aiStats.collectAsState()
+    val isAiOnline by viewModel.isAiOnline.collectAsState()
+    val isLoadingAiKnowledge by viewModel.isLoadingAiKnowledge.collectAsState()
     val isAdmin = currentUser?.role == "ADMIN" || currentUser?.role == "USER_MANAGER"
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -368,15 +370,25 @@ fun AiChatScreen(
                                 color = TextMuted
                             )
                         }
+                        val statusLabel = when {
+                            isAiOnline == false -> "● OFFLINE"
+                            isLoadingAiKnowledge && aiStats == null -> "● SYNCING..."
+                            else -> "● ${aiStats?.status ?: "ONLINE"}"
+                        }
+                        val statusColor = when {
+                            isAiOnline == false -> AccentAmber
+                            isLoadingAiKnowledge && aiStats == null -> TextMuted
+                            else -> AccentEmerald
+                        }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = AccentEmerald.copy(alpha = 0.15f)
+                            color = statusColor.copy(alpha = 0.15f)
                         ) {
                             Text(
-                                text = "● ${aiStats?.status ?: "ONLINE"}",
+                                text = statusLabel,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = AccentEmerald,
+                                color = statusColor,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

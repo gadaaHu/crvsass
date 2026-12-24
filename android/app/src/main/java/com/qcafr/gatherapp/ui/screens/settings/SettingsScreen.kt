@@ -74,6 +74,7 @@ import com.qcafr.gatherapp.data.preferences.RegionPreferenceManager
 import com.qcafr.gatherapp.ui.components.CurvedFloatingNavBar
 import com.qcafr.gatherapp.ui.components.CurvedNavItem
 import com.qcafr.gatherapp.data.remote.NetworkClient
+import com.qcafr.gatherapp.ui.screens.aichat.renderMarkdown
 import com.qcafr.gatherapp.ui.theme.*
 import com.qcafr.gatherapp.ui.viewmodel.QuestionnaireViewModel
 import com.qcafr.gatherapp.util.PdfExporter
@@ -115,6 +116,7 @@ fun SettingsScreen(
     onToggleLanguage: (Boolean) -> Unit = {},
     onNavigateBack: () -> Unit,
     onNavigateToAnalytics: () -> Unit = {},
+    onNavigateToAiChat: () -> Unit = {},
     onNavigateToCertificate: (submissionId: Long, code: String) -> Unit = { _, _ -> },
     onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -129,6 +131,7 @@ fun SettingsScreen(
     val aiStats by viewModel.aiStats.collectAsState()
     val aiDocuments by viewModel.aiDocuments.collectAsState()
     val isLoadingAiKnowledge by viewModel.isLoadingAiKnowledge.collectAsState()
+    val isAiOnline by viewModel.isAiOnline.collectAsState()
     val context = LocalContext.current
     val themeColors = MaterialTheme.appColors
 
@@ -357,6 +360,7 @@ fun SettingsScreen(
                             viewModel.loadUsers()
                             viewModel.loadSurvey(1L)
                             viewModel.loadAnalytics()
+                            viewModel.loadAiKnowledge()
                             Toast.makeText(context, "Refreshing data...", Toast.LENGTH_SHORT).show()
                         }
                     ) {
@@ -407,7 +411,7 @@ fun SettingsScreen(
                             icon = Icons.Default.SmartToy,
                             title = if (isAmharic) "AI ሞግዚት" else "AI Tutor",
                             hasBadge = uiState.isAiChatAllowed,
-                            onClick = { onNavigateBack() }
+                            onClick = { onNavigateToAiChat() }
                         ),
                         CurvedNavItem(
                             id = "signout",
@@ -2153,7 +2157,16 @@ fun SettingsScreen(
                                         }
 
                                         // Status
-                                        val statusText = aiStats?.status ?: "ONLINE"
+                                        val statusText = when {
+                                            isAiOnline == false -> "OFFLINE"
+                                            isLoadingAiKnowledge && aiStats == null -> "SYNC..."
+                                            else -> aiStats?.status ?: "ONLINE"
+                                        }
+                                        val statusColor = when {
+                                            isAiOnline == false -> AccentAmber
+                                            isLoadingAiKnowledge && aiStats == null -> TextMuted
+                                            else -> AccentEmerald
+                                        }
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
                                             color = BgSecondary,
@@ -2165,18 +2178,22 @@ fun SettingsScreen(
                                                     text = statusText,
                                                     fontSize = 20.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = AccentEmerald
+                                                    color = statusColor
                                                 )
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                     text = if (isAmharic) "የ AI ሁኔታ" else "AI Tutor Status",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = AccentEmerald,
+                                                    color = statusColor,
                                                     maxLines = 1
                                                 )
                                                 Text(
-                                                    text = if (isAmharic) "ለተፈታኞች ጥያቄ ዝግጁ" else "Ready for examinee chat",
+                                                    text = if (isAiOnline == false) {
+                                                        if (isAmharic) "ከመስመር ውጭ መልስ ብቻ" else "Local fallback mode"
+                                                    } else {
+                                                        if (isAmharic) "ለተፈታኞች ጥያቄ ዝግጁ" else "Ready for examinee chat"
+                                                    },
                                                     fontSize = 9.sp,
                                                     color = TextMuted,
                                                     maxLines = 1
@@ -2590,12 +2607,17 @@ fun SettingsScreen(
                                                     }
                                                 }
                                                 Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                    text = testAiAnswer ?: "",
-                                                    fontSize = 12.sp,
-                                                    color = TextWhite,
-                                                    lineHeight = 17.sp
-                                                )
+                                                val answerLines = (testAiAnswer ?: "").split("\n")
+                                                answerLines.forEachIndexed { idx, line ->
+                                                    Text(
+                                                        text = renderMarkdown(line, TextWhite),
+                                                        fontSize = 12.sp,
+                                                        lineHeight = 17.sp
+                                                    )
+                                                    if (idx < answerLines.lastIndex) {
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -2659,7 +2681,7 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            items(aiDocuments) { doc ->
+                            items(aiDocuments, key = { it.id }) { doc ->
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = BgCard,
@@ -2742,15 +2764,17 @@ fun SettingsScreen(
                                             )
                                         }
 
-                                        IconButton(
-                                            onClick = { docToDelete = doc }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = "Delete Document",
-                                                tint = AccentDanger,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                        if (isAdmin) {
+                                            IconButton(
+                                                onClick = { docToDelete = doc }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete Document",
+                                                    tint = AccentDanger,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

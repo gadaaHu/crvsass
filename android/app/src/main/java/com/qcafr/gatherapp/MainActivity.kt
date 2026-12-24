@@ -205,6 +205,9 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToAnalytics = {
                                     navController.navigate("analytics")
                                 },
+                                onNavigateToAiChat = {
+                                    navController.navigate("aichat")
+                                },
                                 onNavigateToCertificate = { subId, code ->
                                     navController.navigate("certificate/$subId/$code")
                                 },
