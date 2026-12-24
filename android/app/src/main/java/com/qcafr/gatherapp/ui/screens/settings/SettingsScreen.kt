@@ -139,6 +139,8 @@ fun SettingsScreen(
     var filterTestType by remember { mutableStateOf("ALL") } // ALL, PRE, POST
     var submissionSearchQuery by remember { mutableStateOf("") }
     var submissionBandFilter by remember { mutableStateOf("ALL") }
+    var submissionApprovalFilter by remember { mutableStateOf("ALL") }
+    var processingSubmissionId by remember { mutableStateOf<Long?>(null) }
     var submissionToDelete by remember { mutableStateOf<SubmissionRecordItem?>(null) }
     var isExportingAllPdf by remember { mutableStateOf(false) }
     var exportingSingleId by remember { mutableStateOf<Long?>(null) }
@@ -285,7 +287,7 @@ fun SettingsScreen(
         }
     }
 
-    val filteredSubmissions = remember(submissions, filterTestType, submissionSearchQuery, submissionBandFilter) {
+    val filteredSubmissions = remember(submissions, filterTestType, submissionSearchQuery, submissionBandFilter, submissionApprovalFilter) {
         submissions.filter { sub ->
             val matchesType = when (filterTestType) {
                 "PRE" -> sub.testType.uppercase() == "PRE"
@@ -299,6 +301,13 @@ fun SettingsScreen(
                 "CRITICAL" -> sub.performanceBand != "STRONG" && sub.performanceBand != "SATISFACTORY" && sub.performanceBand != "NEEDS_REINFORCEMENT"
                 else -> true
             }
+            val statusVal = sub.approvalStatus?.uppercase() ?: "PENDING"
+            val matchesApproval = when (submissionApprovalFilter) {
+                "PENDING" -> statusVal == "PENDING"
+                "APPROVED" -> statusVal == "APPROVED"
+                "REJECTED" -> statusVal == "REJECTED"
+                else -> true
+            }
             val q = submissionSearchQuery.trim()
             val matchesSearch = if (q.isBlank()) true else {
                 sub.participantCode.contains(q, ignoreCase = true) ||
@@ -306,7 +315,7 @@ fun SettingsScreen(
                 (sub.role?.contains(q, ignoreCase = true) == true) ||
                 sub.performanceBand.contains(q, ignoreCase = true)
             }
-            matchesType && matchesBand && matchesSearch
+            matchesType && matchesBand && matchesApproval && matchesSearch
         }
     }
 
@@ -753,6 +762,52 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Filter Chips Row: Approval Status
+                            val pendingCount = submissions.count { (it.approvalStatus?.uppercase() ?: "PENDING") == "PENDING" }
+                            val approvedCount = submissions.count { it.approvalStatus?.uppercase() == "APPROVED" }
+                            val rejectedCount = submissions.count { it.approvalStatus?.uppercase() == "REJECTED" }
+                            val approvalFilters = if (isAmharic) listOf(
+                                "ALL" to "ሁሉም ሁኔታ (${submissions.size})",
+                                "PENDING" to "በመጠባበቅ ($pendingCount)",
+                                "APPROVED" to "የጸደቁ ($approvedCount)",
+                                "REJECTED" to "ውድቅ ($rejectedCount)"
+                            ) else listOf(
+                                "ALL" to "All Status (${submissions.size})",
+                                "PENDING" to "Pending ($pendingCount)",
+                                "APPROVED" to "Approved ($approvedCount)",
+                                "REJECTED" to "Rejected ($rejectedCount)"
+                            )
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(approvalFilters) { (aKey, aLabel) ->
+                                    val isSel = submissionApprovalFilter == aKey
+                                    val chipColor = when (aKey) {
+                                        "APPROVED" -> AccentEmerald
+                                        "PENDING" -> AccentAmber
+                                        "REJECTED" -> AccentDanger
+                                        else -> PrimaryIndigo
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isSel) chipColor.copy(alpha = 0.2f) else BgCard,
+                                        border = BorderStroke(1.dp, if (isSel) chipColor else BorderSubtle),
+                                        modifier = Modifier.clickable { submissionApprovalFilter = aKey }
+                                    ) {
+                                        Text(
+                                            text = aLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSel) chipColor else TextMuted,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (filteredSubmissions.isEmpty() && !isLoadingSubmissions) {
@@ -786,7 +841,7 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            items(filteredSubmissions) { sub ->
+                            items(filteredSubmissions, key = { it.id }) { sub ->
                                 val isPost = sub.testType.uppercase() == "POST"
                                 val bandColor = when (sub.performanceBand) {
                                     "STRONG" -> AccentEmerald
@@ -915,14 +970,13 @@ fun SettingsScreen(
                                         HorizontalDivider(color = BorderSubtle.copy(alpha = 0.5f))
                                         Spacer(modifier = Modifier.height(10.dp))
 
-                                        // Approval status badge
-                                        val approvalStatus = (sub as? Any)?.let {
-                                            try { (it.javaClass.getField("approvalStatus").get(it) as? String) } catch (_: Exception) { null }
-                                        } ?: "PENDING"
+                                        // Approval status badge (read directly from model property)
+                                        val approvalStatus = sub.approvalStatus?.uppercase() ?: "PENDING"
                                         val canCertify = sub.scorePercentage >= 50.0
+                                        val isProcessingThis = processingSubmissionId == sub.id
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                                            horizontalArrangement = Arrangement.Start,
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             val (statusBg, statusColor, statusLabel) = when (approvalStatus) {
@@ -941,9 +995,26 @@ fun SettingsScreen(
                                             ) {
                                                 Text(statusLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColor)
                                             }
+                                            if (approvalStatus == "APPROVED" && !sub.certificateNumber.isNullOrBlank()) {
+                                                Text(
+                                                    text = sub.certificateNumber,
+                                                    fontSize = 10.sp,
+                                                    color = AccentEmerald,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (!sub.approvedBy.isNullOrBlank() && (approvalStatus == "APPROVED" || approvalStatus == "REJECTED")) {
+                                            Text(
+                                                text = if (approvalStatus == "APPROVED") "Approved by: ${sub.approvedBy}" else "Rejected by: ${sub.approvedBy}",
+                                                fontSize = 10.sp,
+                                                color = TextDim,
+                                                modifier = Modifier.padding(bottom = 6.dp)
+                                            )
                                         }
 
-                                        // Action buttons: Download PDF + Approve/Certificate + Delete
+                                        // Action buttons: Download PDF + Approve/Certificate + Reject + Delete
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -998,55 +1069,77 @@ fun SettingsScreen(
                                                 OutlinedButton(
                                                     onClick = {
                                                         if (approvalStatus == "APPROVED") {
-                                                            // Navigate to certificate viewer
-                                                            val subIdLong = sub.id?.toLong() ?: 0L
-                                                            onNavigateToCertificate(subIdLong, sub.participantCode)
-                                                        } else {
-                                                            // Trigger approval
-                                                            scope.launch {
-                                                                try {
-                                                                    val subIdLong = sub.id?.toLong() ?: 0L
-                                                                    val body = mapOf("approved_by" to (currentUser?.fullName ?: currentUser?.username ?: "Manager"))
-                                                                    val res = viewModel.apiService.approveSubmission(subIdLong, body)
-                                                                    if (res.isSuccessful) {
-                                                                        Toast.makeText(context, "✅ Certificate issued!", Toast.LENGTH_LONG).show()
-                                                                        viewModel.loadSubmissions()
-                                                                        val subIdLong2 = sub.id?.toLong() ?: 0L
-                                                                        onNavigateToCertificate(subIdLong2, sub.participantCode)
-                                                                    } else {
-                                                                        val errBody = res.errorBody()?.string() ?: "Unknown"
-                                                                        Toast.makeText(context, "Failed: $errBody", Toast.LENGTH_LONG).show()
-                                                                    }
-                                                                } catch (e: Exception) {
-                                                                    Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+                                                            onNavigateToCertificate(sub.id, sub.participantCode)
+                                                        } else if (!isProcessingThis) {
+                                                            processingSubmissionId = sub.id
+                                                            val approver = currentUser?.fullName?.ifBlank { currentUser?.username } ?: currentUser?.username ?: "Admin"
+                                                            viewModel.approveSubmission(sub.id, approver) { ok, err ->
+                                                                processingSubmissionId = null
+                                                                if (ok) {
+                                                                    Toast.makeText(context, "✅ Approved & certificate issued!", Toast.LENGTH_LONG).show()
+                                                                    onNavigateToCertificate(sub.id, sub.participantCode)
+                                                                } else {
+                                                                    Toast.makeText(context, err ?: "Approval failed", Toast.LENGTH_LONG).show()
                                                                 }
                                                             }
                                                         }
                                                     },
+                                                    enabled = !isProcessingThis,
                                                     shape = RoundedCornerShape(8.dp),
                                                     border = BorderStroke(1.dp, certColor.copy(alpha = 0.7f)),
                                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = certColor),
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                     modifier = Modifier.height(34.dp)
                                                 ) {
-                                                    Text(certLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                    if (isProcessingThis) {
+                                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = certColor, strokeWidth = 2.dp)
+                                                    } else {
+                                                        Text(certLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+
+                                            // Reject button for Pending submissions
+                                            if (approvalStatus == "PENDING") {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (!isProcessingThis) {
+                                                            processingSubmissionId = sub.id
+                                                            val reviewer = currentUser?.fullName?.ifBlank { currentUser?.username } ?: currentUser?.username ?: "Admin"
+                                                            viewModel.rejectSubmission(sub.id, reviewer) { ok, err ->
+                                                                processingSubmissionId = null
+                                                                if (ok) {
+                                                                    Toast.makeText(context, "Submission rejected.", Toast.LENGTH_SHORT).show()
+                                                                } else {
+                                                                    Toast.makeText(context, err ?: "Rejection failed", Toast.LENGTH_LONG).show()
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    enabled = !isProcessingThis,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.7f)),
+                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentAmber),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                    modifier = Modifier.height(34.dp)
+                                                ) {
+                                                    Text("✗ Reject", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
 
                                             Spacer(modifier = Modifier.weight(1f))
 
                                             // Delete
-                                            OutlinedButton(
+                                            IconButton(
                                                 onClick = { submissionToDelete = sub },
-                                                shape = RoundedCornerShape(8.dp),
-                                                border = BorderStroke(1.dp, AccentDanger.copy(alpha = 0.5f)),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentDanger),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                modifier = Modifier.height(34.dp)
+                                                modifier = Modifier.size(34.dp)
                                             ) {
-                                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Delete", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete",
+                                                    tint = AccentDanger,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
                                         }
 
